@@ -53,7 +53,9 @@ function rebuild(){
   POS={};ORD.forEach((i,p)=>{POS[i]=p});
 }
 const mats=i=>(U[i].l||[]).concat(S.extra[i]||[]);
-const items=u=>u.c||(u.w?W:G);
+const EXOK=typeof EJ!=='undefined'&&Array.isArray(EJ)&&EJ.length===NB;
+const exOf=i=>{const u=U[i];if(u.cu)return 'Copia 3 veces lo que muestra el material (20 min) y haz 1 versión de memoria (5 min).';return (EXOK&&EJ[i])||(u.w?W[1]:G[1])};
+const itemsOf=i=>{const u=U[i];if(u.c)return u.c;return [u.w?W[0]:G[0],exOf(i),u.w?W[2]:G[2]]};
 
 /* ---------- calendario de estudio ---------- */
 function planFor(sc,past){
@@ -115,7 +117,7 @@ async function drive(body){
 
 /* ---------- pasos de una clase (como los pasos numerados de la lección) ---------- */
 function steps(i){
-  const u=U[i],ms=mats(i),it=items(u),ch=S.chk[i]||[],sn=S.seen[i]||{};
+  const u=U[i],ms=mats(i),it=itemsOf(i),ch=S.chk[i]||[],sn=S.seen[i]||{};
   const out=[];
   ms.forEach((l,j)=>out.push({t:'mat',j:j,l:l,done:!!sn[j]}));
   it.forEach((x,j)=>out.push({t:'chk',j:j,txt:x,done:!!ch[j]}));
@@ -224,7 +226,20 @@ async function calSend(clearOnly){
 }
 
 /* ---------- estructura general ---------- */
-const applyTheme=()=>{document.documentElement.setAttribute('data-theme',S.theme);document.documentElement.style.setProperty('--acc',S.acc)};
+function toHsl(hex){const m=/^#?([0-9a-f]{6})$/i.exec(hex||'');const n=parseInt(m?m[1]:'14b8a6',16);let r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;let hh=0,ss=0;if(mx!==mn){const d=mx-mn;ss=l>.5?d/(2-mx-mn):d/(mx+mn);hh=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;hh*=60}return[hh,ss*100,l*100]}
+function toHex(hh,ss,l){ss/=100;l/=100;const k=n=>(n+hh/30)%12,a=ss*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));const x=v=>Math.round(v*255).toString(16).padStart(2,'0');return '#'+x(f(0))+x(f(8))+x(f(4))}
+function lum(hex){const n=parseInt(hex.slice(1),16);const c=[n>>16&255,n>>8&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]}
+const onCol=hex=>lum(hex)>.32?'#10151d':'#ffffff';
+const applyTheme=()=>{
+  const r=document.documentElement,dark=S.theme==='dark';
+  r.setAttribute('data-theme',S.theme);
+  const hs=toHsl(S.acc);
+  const acct=toHex(hs[0],Math.min(hs[1],80),dark?Math.max(hs[2],66):Math.min(hs[2],30));
+  const cta=toHex((hs[0]+180)%360,82,dark?66:40);
+  r.style.setProperty('--acc',S.acc);r.style.setProperty('--onacc',onCol(S.acc));
+  r.style.setProperty('--acct',acct);
+  r.style.setProperty('--cta',cta);r.style.setProperty('--oncta',onCol(cta));
+};
 const root=document.getElementById('root');
 const topbar=h('header',{class:'top'}),main=h('main',{class:'wrap'}),content=h('div');
 root.append(topbar,main);
@@ -235,7 +250,7 @@ const openLesson=i=>{sel=i;err='';msg='';view='leccion';q='';menu=false;pm=false
 function renderTop(){
   const nav=[['inicio','Inicio'],['todo','Todo el contenido'],['agregar','Agregar clases']];
   const pmenu=[['progreso','chart-bar','Progreso'],['horario','calendar-time','Horario y calendario'],['evidencias','photo','Evidencias'],['drive','brand-google-drive','Drive y Google'],['copia','download','Copia de seguridad']];
-  const sw=['#14b8a6','#2f80ed','#7e57c2','#f97316','#22c55e','#06b6d4','#ec4899'];
+  const sw=['#14b8a6','#3b82f6','#8b5cf6','#f59e0b','#22c55e','#06b6d4','#ec4899'];
   const search=h('input',{type:'search',placeholder:'Buscar clase','aria-label':'Buscar clase',value:q,oninput:e=>{q=e.target.value.trim();renderContent()}});
   topbar.replaceChildren(
     h('div',{class:'logo',onclick:()=>go('inicio')},ic('pencil'),h('span',null,'Ruta de dibujo')),
@@ -351,7 +366,7 @@ function resultsView(){
   const r=ORD.filter(i=>T(U[i]).toLowerCase().indexOf(t)>=0).slice(0,20);
   card.append(h('div',{class:'h'},'Resultados de la búsqueda'));
   if(!r.length)card.append(h('div',{class:'m'},'No hay clases con ese nombre.'));
-  r.forEach(i=>card.append(h('div',{class:'row',onclick:()=>openLesson(i)},h('span',{style:'color:'+(S.done[i]?'#4caf50':'var(--acc)')},ic(S.done[i]?'circle-check':'player-play')),h('div',{style:'flex:1;min-width:0'},h('div',{class:'m'},dl(i)+' · '+MODS[U[i].m]),h('div',null,T(U[i]))))));
+  r.forEach(i=>card.append(h('div',{class:'row',onclick:()=>openLesson(i)},h('span',{style:'color:'+(S.done[i]?'var(--okc)':'var(--acct)')},ic(S.done[i]?'circle-check':'player-play')),h('div',{style:'flex:1;min-width:0'},h('div',{class:'m'},dl(i)+' · '+MODS[U[i].m]),h('div',null,T(U[i]))))));
   return card;
 }
 
@@ -367,7 +382,7 @@ function lessonView(){
   const i=sel,u=U[i];
   if(!u)return h('div',{class:'card'},'Clase no encontrada.');
   const o=isOpen(i),fin=!!S.done[i];
-  S.chk[i]=S.chk[i]||items(u).map(()=>false);EV[i]=EV[i]||[];
+  S.chk[i]=S.chk[i]||itemsOf(i).map(()=>false);EV[i]=EV[i]||[];
   const p=progOf(i);
   const d=h('div',{class:'lesson'}),wrapL=h('div');
   wrapL.append(h('div',{class:'crumb'},h('a',{onclick:()=>go('inicio')},'Inicio'),' › Lección'),d);
@@ -390,7 +405,7 @@ function lessonView(){
       const kd=kindOf(s.l),isO=openStep===k;
       right.append(stepRow(n,kd[0],kd[1],s.l.l,s.done,()=>{openStep=isO?-1:k;if(!isO){S.seen[i]=S.seen[i]||{};S.seen[i][s.j]=true;save()}renderContent()},isO?linkBody(s.l):null));
     }else if(s.t==='chk'){
-      right.append(stepRow(n,'checkbox','Ejercicio',s.txt,s.done,()=>{S.chk[i][s.j]=!S.chk[i][s.j];save();err='';renderContent()},null));
+      right.append(stepRow(n,s.j===1&&!u.c?'pencil':'checkbox',u.c?'Control':(s.j===0?'Antes de empezar':s.j===1?'Ejercicio':'Al terminar'),s.txt,s.done,()=>{S.chk[i][s.j]=!S.chk[i][s.j];save();err='';renderContent()},null));
     }else{
       right.append(stepRow(n,'photo','Evidencia','Sube una foto de tu dibujo (hasta 3)',s.done,()=>{openStep=openStep===k?-1:k;renderContent()},openStep===k?evBox(i):null));
     }
@@ -515,7 +530,7 @@ function addView(){
   const c2=h('div',{class:'card'});
   c2.append(h('div',{class:'h'},'Mis clases agregadas ('+mine.length+')'));
   if(!mine.length)c2.append(h('div',{class:'m'},'Todavía no agregaste ninguna.'));
-  mine.forEach(x=>c2.append(h('div',{class:'row',onclick:()=>openLesson(x[1])},h('span',{style:'color:var(--acc)'},ic('sparkles')),h('div',{style:'flex:1;min-width:0'},h('div',{class:'m'},dl(x[1])+' · '+MODS[x[0].m]),h('div',null,x[0].t)),h('button',{class:'btn',onclick:e=>{e.stopPropagation();x[0].del=true;save();calc();render();recal('Quitaste «'+x[0].t+'».')}},'Quitar'))));
+  mine.forEach(x=>c2.append(h('div',{class:'row',onclick:()=>openLesson(x[1])},h('span',{style:'color:var(--acct)'},ic('sparkles')),h('div',{style:'flex:1;min-width:0'},h('div',{class:'m'},dl(x[1])+' · '+MODS[x[0].m]),h('div',null,x[0].t)),h('button',{class:'btn',onclick:e=>{e.stopPropagation();x[0].del=true;save();calc();render();recal('Quitaste «'+x[0].t+'».')}},'Quitar'))));
   d.append(c2);
   const sk=Object.keys(S.skip).filter(k=>S.skip[k]).map(Number);
   if(sk.length){
