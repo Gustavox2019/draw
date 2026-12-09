@@ -1,7 +1,7 @@
-﻿const K='ruta-dibujo-v4';
+const K='ruta-dibujo-v4';
 const DEFSCHED=()=>({days:[0,1,2,3,4,5,6],per:1,start:'2026-12-14',fromIdx:0,past:[]});
 const DEFCAL=()=>({time:'20:00',min:25,remind:10,target:'dedicated',auto:false});
-const DEF=()=>({done:{},chk:{},hist:{},folders:{},theme:'dark',acc:'#14b8a6',drv:null,sched:DEFSCHED(),cal:DEFCAL()});
+const DEF=()=>({done:{},chk:{},hist:{},folders:{},theme:'dark',acc:'#14b8a6',drv:null,free:false,sched:DEFSCHED(),cal:DEFCAL()});
 let S=DEF(),EV={},persist=true,idbOK=true,sel=0,viewMod=0,view='panel',q='',err='',msg='',upMsg='',menu=false,confirmReset=false,draft=null,PL=[],calMsg='',calKind='m',calBusy=false;
 try{const r=localStorage.getItem(K);if(r)S=Object.assign(DEF(),JSON.parse(r))}catch(e){persist=false}
 const fixS=()=>{if(!S.sched||!S.sched.days||!S.sched.days.length)S.sched=DEFSCHED();S.cal=Object.assign(DEFCAL(),S.cal||{})};
@@ -70,7 +70,7 @@ return out;
 }
 const calc=()=>{PL=planFor(S.sched,S.sched.fromIdx,S.sched.past)};
 const dl=i=>fmt(PL[i])||U[i].d;
-const isOpen=i=>i===0||!!S.done[i-1];
+const isOpen=i=>S.free||i===0||!!S.done[i-1];
 const items=u=>u.c||(u.w?W:G);
 const first=()=>{const i=U.findIndex((u,j)=>!S.done[j]);return i<0?U.length-1:i};
 const doneN=()=>U.filter((u,i)=>S.done[i]).length;
@@ -175,8 +175,14 @@ const u=U[sel],o=isOpen(sel),it=items(u),fin=!!S.done[sel];
 S.chk[sel]=S.chk[sel]||it.map(()=>false);EV[sel]=EV[sel]||[];
 const card=h('div',{class:'card'});
 card.append(h('div',{class:'h'},'Clase '+(sel+1)+' de '+U.length),h('div',{class:'m'},'Módulo '+(u.m+1)+' · '+MODS[u.m]+' · '+dl(sel)+(fin?' · completada':'')),h('div',{class:'ttl'},T(u)));
-if(!o){card.append(h('div',{class:'m'},'Se abre cuando completes la clase anterior.'));return card}
 u.l.forEach(l=>card.append(linkBlock(l)));
+if(!o){
+card.append(h('div',{class:'wn'},'Puedes ver todo el material de esta clase. Para registrar tu avance, completa primero: '+T(U[sel-1])+'.'),
+h('div',{class:'tools'},
+h('button',{class:'btn',onclick:()=>{sel=first();viewMod=U[sel].m;err='';render();window.scrollTo(0,0)}},'Ir a mi clase pendiente'),
+h('button',{class:'btn',onclick:()=>{S.free=true;save();render()}},'Activar modo libre')));
+return card;
+}
 card.append(h('div',{class:'lab'},u.c?'Checklist del control':'Checklist'));
 it.forEach((t,j)=>{const cb=h('input',{type:'checkbox',onchange:e=>{S.chk[sel][j]=e.target.checked;save();err=''}});cb.checked=!!S.chk[sel][j];card.append(h('label',{class:'chk'},cb,h('span',null,t)))});
 card.append(h('div',{class:'lab'},'Evidencia (foto de tu dibujo, hasta 3)'));
@@ -293,6 +299,12 @@ h('button',{class:'btn',onclick:()=>calSend(true)},'Quitar del calendario')));
 if(calMsg)c.append(h('div',{class:calKind==='ok'?'ok':calKind==='er'?'er':'m'},calMsg));
 return c;
 }
+function freeCard(){
+const c=h('div',{class:'card'});
+const cb=h('input',{type:'checkbox',onchange:e=>{S.free=e.target.checked;save();render()}});cb.checked=!!S.free;
+c.append(h('div',{class:'h'},'Orden de las clases'),h('p',{class:'m'},'Siempre puedes ver el material de todas las clases. Por defecto solo puedes registrar tu avance en orden. Con el modo libre puedes completar cualquier clase sin esperar a la anterior.'),h('label',{class:'chk'},cb,h('span',null,'Modo libre: completar las clases en cualquier orden')));
+return c;
+}
 function scheduleView(){
 if(!draft)draft={days:S.sched.days.slice(),per:S.sched.per,start:S.sched.start};
 const card=h('div',{class:'card'});
@@ -321,12 +333,12 @@ h('button',{class:'acc',onclick:()=>{if(!draft.days.length||!draft.start){msg='E
 h('button',{class:'btn',onclick:()=>{draft.start=ld(new Date());renderContent()}},'Contar desde hoy'),
 h('button',{class:'btn',onclick:()=>{S.sched=DEFSCHED();save();calc();draft=null;msg='Horario por defecto restaurado: todos los días, 1 clase, desde el 14 de diciembre.';render()}},'Volver al horario por defecto')));
 if(msg)card.append(h('div',{class:'wn'},msg));
-const wrap=h('div');wrap.append(card,calSection());
+const wrap=h('div');wrap.append(card,freeCard(),calSection());
 return wrap;
 }
 function rowOf(i,withMod){
 const x=U[i],ok=isOpen(i),dn=!!S.done[i];
-return h('div',{class:'row'+(i===sel?' cur':''),style:'color:'+(ok?'var(--tx)':'var(--mu)'),onclick:()=>{if(!ok){msg='Completa primero: '+T(U[i-1]);renderContent();return}sel=i;viewMod=x.m;err='';msg='';view='panel';q='';search.value='';render();window.scrollTo(0,0)}},
+return h('div',{class:'row'+(i===sel?' cur':''),onclick:()=>{sel=i;viewMod=x.m;err='';msg='';view='panel';q='';search.value='';render();window.scrollTo(0,0)}},
 h('span',{style:'color:'+(dn?'#4caf50':ok?'var(--acc)':'var(--mu)')},ic(dn?'circle-check':ok?'player-play':'lock')),
 h('div',{style:'flex:1;min-width:0'},h('div',{class:'m'},dl(i)+(withMod?' · '+MODS[x.m]:'')),h('div',null,T(x))));
 }
@@ -336,9 +348,8 @@ const sl=h('select',{'aria-label':'Módulo',onchange:e=>{viewMod=+e.target.value
 MODS.forEach((m,i)=>{const op=h('option',{value:i},(i+1)+'. '+m);if(i===viewMod)op.selected=true;sl.append(op)});
 const mu=U.map((x,i)=>i).filter(i=>U[i].m===viewMod);
 const md=mu.filter(i=>S.done[i]).length;
-card.append(sl,bar(100*md/mu.length,'var(--acc)'),h('div',{class:'m',style:'margin-bottom:4px'},md+' de '+mu.length+' completadas en este módulo'));
+card.append(sl,bar(100*md/mu.length,'var(--acc)'),h('div',{class:'m',style:'margin-bottom:4px'},md+' de '+mu.length+' completadas en este módulo. Toca cualquier clase para ver su material.'));
 mu.forEach(i=>card.append(rowOf(i,false)));
-if(msg)card.append(h('div',{class:'wn'},msg));
 d.append(card);return d;
 }
 function resultsView(){
@@ -346,7 +357,6 @@ const t=q.toLowerCase(),card=h('div',{class:'card'});
 const r=U.map((x,i)=>i).filter(i=>T(U[i]).toLowerCase().indexOf(t)>=0).slice(0,15);
 if(!r.length)card.append(h('div',{class:'m'},'No hay clases con ese nombre.'));
 r.forEach(i=>card.append(rowOf(i,true)));
-if(msg)card.append(h('div',{class:'wn'},msg));
 return card;
 }
 function evView(){
@@ -414,3 +424,4 @@ t('var(--acc)','school','Módulo actual',(U[first()].m+1)+' de 8'));
 }
 function render(){calc();renderSide();renderHead();renderContent();renderRight()}
 (async()=>{applyTheme();if(idbOK){try{EV=await idbAll()}catch(e){idbOK=false}}sel=first();viewMod=U[sel].m;render()})();
+
